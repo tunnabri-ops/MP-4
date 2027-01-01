@@ -1,0 +1,11 @@
+{
+  "name": "mp-4",
+  "version": "1.0.0",
+  "description": "Zero-dependency process memory inspector: top processes by RSS, per-process memory-map summary, snapshot diffing for leak hunts, local dashboard and MCP server.",
+  "license": "MIT",
+  "bin": { "mp4": "src/cli.js" },
+  "main": "src/core.js",
+  "scripts": { "test": "node --test", "start": "node src/cli.js serve" },
+  "engines": { "node": ">=18" },
+  "keywords": ["process", "memory", "proc", "monitoring", "leak-detection", "mcp", "cli"]
+}
