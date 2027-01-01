@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MP-4 — Process Memory</title>
+<style>
+  :root { color-scheme: light dark; font-family: ui-sans-serif, system-ui, sans-serif; }
+  body { margin: 0 auto; max-width: 960px; padding: 24px 16px 48px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { opacity: .7; margin-bottom: 20px; font-size: 14px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 20px; }
+  .card { border: 1px solid color-mix(in srgb, currentColor 18%, transparent); border-radius: 12px; padding: 14px; }
+  .card b { display: block; font-size: 20px; margin-top: 2px; }
+  .card span { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; opacity: .65; }
+  .bar { height: 8px; border-radius: 4px; background: color-mix(in srgb, currentColor 15%, transparent); overflow: hidden; margin-top: 8px; }
+  .bar i { display: block; height: 100%; background: #4f7cff; }
+  input { width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 10px; border: 1px solid color-mix(in srgb, currentColor 25%, transparent); background: transparent; color: inherit; margin-bottom: 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent); }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; opacity: .65; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tbody tr { cursor: pointer; }
+  tbody tr:hover { background: color-mix(in srgb, currentColor 6%, transparent); }
+  #detail { margin-top: 20px; }
+  pre { overflow-x: auto; padding: 14px; border-radius: 12px; background: color-mix(in srgb, currentColor 7%, transparent); font-size: 13px; }
+</style>
+</head>
+<body>
+<h1>MP-4</h1>
+<div class="sub">Process memory on this machine, refreshed every 3 seconds. Click a row for its memory-map summary.</div>
+<div class="cards" id="cards"></div>
+<input id="filter" type="search" placeholder="Filter by process name or pid…" aria-label="Filter processes">
+<table>
+  <thead><tr><th>PID</th><th>Name</th><th class="num">RSS</th><th class="num">Virtual</th><th class="num">Threads</th></tr></thead>
+  <tbody id="rows"></tbody>
+</table>
+<div id="detail"></div>
+<script>
+const fmt = (b) => {
+  if (!b) return '0 B';
+  const u = ['B','KiB','MiB','GiB','TiB']; let i = 0;
+  while (b >= 1024 && i < u.length - 1) { b /= 1024; i++; }
+  return (i ? b.toFixed(1) : Math.round(b)) + ' ' + u[i];
+};
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function refresh() {
+  const [sys, procs] = await Promise.all([
+    fetch('/api/system').then((r) => r.json()),
+    fetch('/api/processes?limit=40&filter=' + encodeURIComponent(document.getElementById('filter').value)).then((r) => r.json()),
+  ]);
+  document.getElementById('cards').innerHTML =
+    '<div class="card"><span>Memory used</span><b>' + fmt(sys.usedBytes) + ' / ' + fmt(sys.totalBytes) + '</b>' +
+    '<div class="bar"><i style="width:' + sys.usedPercent + '%"></i></div></div>' +
+    '<div class="card"><span>Free</span><b>' + fmt(sys.freeBytes) + '</b></div>' +
+    '<div class="card"><span>Load</span><b>' + sys.loadAverage.join(' / ') + '</b></div>' +
+    '<div class="card"><span>Processes</span><b>' + sys.processCount + '</b></div>';
+  document.getElementById('rows').innerHTML = procs.processes.map((p) =>
+    '<tr data-pid="' + p.pid + '"><td>' + p.pid + '</td><td>' + esc(p.comm) + '</td>' +
+    '<td class="num">' + fmt(p.rssBytes) + '</td><td class="num">' + fmt(p.vsizeBytes) + '</td>' +
+    '<td class="num">' + (p.threads ?? '–') + '</td></tr>').join('');
+}
+document.getElementById('rows').addEventListener('click', async (e) => {
+  const tr = e.target.closest('tr[data-pid]');
+  if (!tr) return;
+  const d = await fetch('/api/process/' + tr.dataset.pid).then((r) => r.json());
+  document.getElementById('detail').innerHTML =
+    '<h2 style="font-size:17px">' + esc(d.comm || 'process') + ' · pid ' + tr.dataset.pid + '</h2><pre>' +
+    esc(JSON.stringify(d, null, 2)) + '</pre>';
+});
+document.getElementById('filter').addEventListener('input', refresh);
+refresh();
+setInterval(refresh, 3000);
+</script>
+</body>
+</html>
